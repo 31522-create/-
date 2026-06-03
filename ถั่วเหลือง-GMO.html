@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🧬 BioBlast - เกมชีววิทยา</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Sarabun:wght@300;400;700&display=swap');
+
+  :root {
+    --green: #00ff88;
+    --teal: #00d4aa;
+    --blue: #0088ff;
+    --purple: #8844ff;
+    --yellow: #ffdd00;
+    --red: #ff4455;
+    --orange: #ff8800;
+    --bg: #040d1a;
+    --bg2: #071428;
+    --cell: #0a2040;
+    --border: #1a4080;
+    --glow: 0 0 20px rgba(0,255,136,0.5);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Sarabun', sans-serif;
+    color: #fff;
+    min-height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Animated background */
+  .bg-particles {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  }
+  .particle {
+    position: absolute;
+    border-radius: 50%;
+    animation: float linear infinite;
+    opacity: 0.15;
+  }
+  @keyframes float {
+    0% { transform: translateY(110vh) rotate(0deg); opacity: 0; }
+    10% { opacity: 0.15; }
+    90% { opacity: 0.15; }
+    100% { transform: translateY(-10vh) rotate(720deg); opacity: 0; }
+  }
+
+  /* DNA helix decoration */
+  .dna-bg {
+    position: fixed; right: -60px; top: 0; height: 100%; width: 120px;
+    opacity: 0.05; z-index: 0; pointer-events: none;
+  }
+
+  #app {
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 10px;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    text-align: center; margin-bottom: 8px;
+  }
+  .title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(1.8rem, 5vw, 3rem);
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--green), var(--teal), var(--blue));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    text-shadow: none;
+    letter-spacing: 3px;
+    animation: titlePulse 3s ease-in-out infinite;
+  }
+  @keyframes titlePulse {
+    0%,100% { filter: drop-shadow(0 0 10px rgba(0,255,136,0.6)); }
+    50% { filter: drop-shadow(0 0 25px rgba(0,212,170,0.9)); }
+  }
+  .subtitle {
+    font-size: 0.85rem; color: var(--teal); letter-spacing: 2px;
+    text-transform: uppercase; margin-top: 2px; opacity: 0.8;
+  }
+
+  /* ── HUD ── */
+  .hud {
+    display: flex; gap: 12px; align-items: center;
+    margin-bottom: 10px; flex-wrap: wrap; justify-content: center;
+  }
+  .hud-box {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 16px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .hud-box::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--green), transparent);
+  }
+  .hud-label { font-size: 0.65rem; color: var(--teal); text-transform: uppercase; letter-spacing: 1px; }
+  .hud-value {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.3rem; font-weight: 700; color: var(--green);
+    transition: all 0.3s;
+  }
+  .hud-value.bump {
+    animation: scoreBump 0.3s ease;
+  }
+  @keyframes scoreBump {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.4); color: var(--yellow); }
+    100% { transform: scale(1); }
+  }
+
+  /* Timer bar */
+  .timer-wrap { width: 100%; max-width: 600px; margin-bottom: 8px; }
+  .timer-bar-bg {
+    height: 10px; background: var(--cell);
+    border-radius: 5px; overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .timer-bar {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--green), var(--teal));
+    border-radius: 5px;
+    transition: width 0.5s linear, background 0.5s;
+  }
+  .timer-bar.warn { background: linear-gradient(90deg, var(--orange), var(--red)); }
+
+  /* ── GAME AREA ── */
+  .game-area {
+    position: relative;
+    width: min(600px, 98vw);
+    height: 380px;
+    background: radial-gradient(ellipse at center, #071e3d 0%, var(--bg) 100%);
+    border: 2px solid var(--border);
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,136,255,0.2), inset 0 0 60px rgba(0,0,0,0.5);
+  }
+
+  /* Grid lines */
+  .game-area::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(26,64,128,0.3) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(26,64,128,0.3) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* ── CELLS ── */
+  .cell {
+    position: absolute;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    cursor: pointer;
+    border-radius: 50%;
+    border: 2px solid;
+    font-size: 1.6rem;
+    user-select: none;
+    transition: transform 0.1s;
+    animation: cellAppear 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+  }
+  @keyframes cellAppear {
+    0% { transform: scale(0) rotate(-180deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+  .cell:hover { transform: scale(1.1); }
+  .cell:active { transform: scale(0.92); }
+  .cell-label {
+    font-size: 0.45rem; font-weight: 700;
+    text-align: center; line-height: 1.1;
+    margin-top: 2px; letter-spacing: 0.5px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+  }
+
+  /* Cell types */
+  .cell-bacteria {
+    background: radial-gradient(circle at 35% 35%, #4ade80, #166534);
+    border-color: #4ade80;
+    box-shadow: 0 0 15px rgba(74,222,128,0.6);
+    color: #fff;
+  }
+  .cell-virus {
+    background: radial-gradient(circle at 35% 35%, #f87171, #7f1d1d);
+    border-color: #f87171;
+    box-shadow: 0 0 15px rgba(248,113,113,0.6);
+    border-radius: 30% 70% 70% 30%/30% 30% 70% 70%;
+    animation: cellAppear 0.3s cubic-bezier(0.34,1.56,0.64,1), virusWiggle 2s ease-in-out infinite;
+    color: #fff;
+  }
+  @keyframes virusWiggle {
+    0%,100% { border-radius: 30% 70% 70% 30%/30% 30% 70% 70%; }
+    50% { border-radius: 70% 30% 30% 70%/70% 70% 30% 30%; }
+  }
+  .cell-plant {
+    background: radial-gradient(circle at 35% 35%, #a3e635, #365314);
+    border-color: #a3e635;
+    box-shadow: 0 0 15px rgba(163,230,53,0.6);
+    border-radius: 40% 60% 50% 50%;
+    color: #fff;
+  }
+  .cell-animal {
+    background: radial-gradient(circle at 35% 35%, #60a5fa, #1e3a8a);
+    border-color: #60a5fa;
+    box-shadow: 0 0 15px rgba(96,165,250,0.6);
+    border-radius: 50% 40% 60% 50%;
+    color: #fff;
+  }
+  .cell-dna {
+    background: radial-gradient(circle at 35% 35%, #c084fc, #4c1d95);
+    border-color: #c084fc;
+    box-shadow: 0 0 20px rgba(192,132,252,0.8);
+    animation: cellAppear 0.3s cubic-bezier(0.34,1.56,0.64,1), dnaSpin 3s linear infinite;
+    color: #fff;
+  }
+  @keyframes dnaSpin {
+    0% { filter: hue-rotate(0deg); }
+    100% { filter: hue-rotate(360deg); }
+  }
+
+  /* ── ITEMS ── */
+  .item {
+    position: absolute;
+    width: 48px; height: 48px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    cursor: pointer;
+    border-radius: 12px;
+    border: 2px solid;
+    font-size: 1.4rem;
+    user-select: none;
+    animation: itemBounce 1s ease-in-out infinite, itemGlow 2s ease-in-out infinite;
+    z-index: 10;
+  }
+  @keyframes itemBounce {
+    0%,100% { transform: translateY(0px) rotate(0deg); }
+    50% { transform: translateY(-6px) rotate(5deg); }
+  }
+  @keyframes itemGlow {
+    0%,100% { box-shadow: 0 0 10px currentColor; }
+    50% { box-shadow: 0 0 25px currentColor, 0 0 50px currentColor; }
+  }
+  .item-label { font-size: 0.4rem; font-weight: 700; text-align: center; }
+
+  .item-microscope {
+    background: rgba(255,221,0,0.15);
+    border-color: var(--yellow); color: var(--yellow);
+  }
+  .item-potion {
+    background: rgba(255,0,200,0.15);
+    border-color: #ff00cc; color: #ff00cc;
+  }
+  .item-shield {
+    background: rgba(0,136,255,0.15);
+    border-color: var(--blue); color: var(--blue);
+  }
+  .item-time {
+    background: rgba(0,255,136,0.15);
+    border-color: var(--green); color: var(--green);
+  }
+
+  /* ── EFFECTS ── */
+  .pop-text {
+    position: absolute;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: 1.1rem;
+    pointer-events: none;
+    z-index: 20;
+    animation: popFloat 0.8s ease-out forwards;
+    text-shadow: 0 0 10px currentColor;
+  }
+  @keyframes popFloat {
+    0% { transform: translateY(0) scale(0.5); opacity: 1; }
+    100% { transform: translateY(-70px) scale(1.2); opacity: 0; }
+  }
+
+  .hit-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.8);
+    pointer-events: none;
+    z-index: 15;
+    animation: ringExpand 0.5s ease-out forwards;
+  }
+  @keyframes ringExpand {
+    0% { transform: scale(0.5); opacity: 1; }
+    100% { transform: scale(2.5); opacity: 0; }
+  }
+
+  /* ── PANELS ── */
+  .panel {
+    position: absolute; inset: 0; z-index: 30;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(4,13,26,0.95);
+    backdrop-filter: blur(8px);
+    border-radius: 18px;
+    gap: 16px;
+  }
+
+  .panel-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(1.6rem, 4vw, 2.5rem);
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--green), var(--teal));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .panel-score {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 3rem; font-weight: 900; color: var(--yellow);
+    text-shadow: 0 0 20px rgba(255,221,0,0.8);
+  }
+  .panel-info { color: rgba(255,255,255,0.7); font-size: 0.9rem; text-align: center; }
+
+  /* Buttons */
+  .btn {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.9rem; font-weight: 700;
+    padding: 12px 32px; border: none;
+    border-radius: 10px; cursor: pointer;
+    letter-spacing: 2px; text-transform: uppercase;
+    transition: all 0.2s;
+    position: relative; overflow: hidden;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--green), var(--teal));
+    color: #040d1a;
+    box-shadow: 0 4px 20px rgba(0,255,136,0.4);
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,255,136,0.6);
+  }
+  .btn-primary:active { transform: translateY(0); }
+
+  /* Question popup */
+  .question-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.7); backdrop-filter: blur(5px);
+    padding: 16px;
+  }
+  .question-box {
+    background: var(--bg2);
+    border: 2px solid var(--teal);
+    border-radius: 20px;
+    padding: 24px;
+    max-width: 420px; width: 100%;
+    box-shadow: 0 0 40px rgba(0,212,170,0.3);
+    animation: popIn 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes popIn {
+    0% { transform: scale(0.5) rotate(-5deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+  .q-category {
+    font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 2px; color: var(--teal); margin-bottom: 6px;
+  }
+  .q-emoji { font-size: 2rem; margin-bottom: 8px; display: block; }
+  .q-text {
+    font-size: 1rem; line-height: 1.5; color: #fff;
+    margin-bottom: 16px; font-weight: 400;
+  }
+  .q-options {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .q-btn {
+    background: var(--cell); border: 1px solid var(--border);
+    color: #fff; border-radius: 10px;
+    padding: 10px 8px; cursor: pointer;
+    font-size: 0.85rem; font-family: 'Sarabun', sans-serif;
+    transition: all 0.2s; text-align: center;
+  }
+  .q-btn:hover { background: rgba(0,212,170,0.2); border-color: var(--teal); transform: scale(1.02); }
+  .q-btn.correct { background: rgba(0,255,136,0.3); border-color: var(--green); animation: correctFlash 0.5s; }
+  .q-btn.wrong { background: rgba(255,68,85,0.3); border-color: var(--red); animation: wrongShake 0.4s; }
+  @keyframes correctFlash {
+    0%,100% { box-shadow: none; }
+    50% { box-shadow: 0 0 20px var(--green); }
+  }
+  @keyframes wrongShake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+  .q-feedback {
+    margin-top: 10px; padding: 8px 12px;
+    border-radius: 8px; font-size: 0.85rem;
+    text-align: center; font-weight: 700;
+  }
+  .q-feedback.good { background: rgba(0,255,136,0.15); color: var(--green); }
+  .q-feedback.bad { background: rgba(255,68,85,0.15); color: var(--red); }
+
+  /* Combo display */
+  .combo-display {
+    position: fixed; top: 80px; right: 16px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.8rem; font-weight: 700;
+    color: var(--yellow);
+    text-align: right;
+    pointer-events: none; z-index: 50;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .combo-display.active { opacity: 1; }
+  .combo-num {
+    font-size: 2rem;
+    text-shadow: 0 0 15px var(--yellow);
+    display: block;
+  }
+
+  /* Item notification */
+  .item-notif {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    background: rgba(255,221,0,0.15);
+    border: 2px solid var(--yellow);
+    border-radius: 16px; padding: 16px 32px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1rem; color: var(--yellow);
+    text-align: center; z-index: 200;
+    animation: notifPop 1.5s ease forwards;
+    pointer-events: none;
+  }
+  @keyframes notifPop {
+    0% { transform: translate(-50%,-50%) scale(0.5); opacity: 0; }
+    20% { transform: translate(-50%,-50%) scale(1.1); opacity: 1; }
+    80% { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+    100% { transform: translate(-50%,-60%) scale(0.9); opacity: 0; }
+  }
+
+  /* Lives */
+  .lives { display: flex; gap: 4px; align-items: center; }
+  .heart { font-size: 1rem; transition: all 0.3s; }
+  .heart.lost { opacity: 0.2; filter: grayscale(1); }
+
+  /* Multiplier badge */
+  .mult-badge {
+    background: rgba(255,136,0,0.2);
+    border: 1px solid var(--orange);
+    border-radius: 8px; padding: 2px 8px;
+    font-size: 0.75rem; color: var(--orange);
+    font-family: 'Orbitron', sans-serif;
+    margin-left: 4px;
+  }
+
+  /* Leaderboard area */
+  .score-history {
+    margin-top: 8px; font-size: 0.8rem; color: rgba(255,255,255,0.5);
+    text-align: center;
+  }
+
+  /* Progress bar for items */
+  .item-bar {
+    display: flex; gap: 6px; margin-bottom: 6px;
+    justify-content: center; flex-wrap: wrap;
+  }
+  .active-item {
+    background: rgba(255,221,0,0.1);
+    border: 1px solid var(--yellow);
+    border-radius: 8px; padding: 3px 8px;
+    font-size: 0.7rem; color: var(--yellow);
+    display: flex; align-items: center; gap: 4px;
+    animation: itemFlicker 1s ease-in-out infinite;
+  }
+  @keyframes itemFlicker {
+    0%,100% { opacity: 1; } 50% { opacity: 0.7; }
+  }
+  .active-item .item-timer {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.65rem; color: var(--orange);
+  }
+
+  /* Difficulty badges */
+  .diff-badge {
+    display: inline-block; padding: 2px 8px;
+    border-radius: 20px; font-size: 0.65rem;
+    font-weight: 700; margin-bottom: 4px;
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .diff-easy { background: rgba(0,255,136,0.2); color: var(--green); border: 1px solid var(--green); }
+  .diff-medium { background: rgba(255,221,0,0.2); color: var(--yellow); border: 1px solid var(--yellow); }
+  .diff-hard { background: rgba(255,68,85,0.2); color: var(--red); border: 1px solid var(--red); }
+</style>
+</head>
+<body>
+
+<div class="bg-particles" id="bgParticles"></div>
+
+<div id="app">
+  <div class="header">
+    <div class="title">🧬 BIOBLAST</div>
+    <div class="subtitle">เกมชีววิทยาผจญภัย</div>
+  </div>
+
+  <div class="hud">
+    <div class="hud-box">
+      <div class="hud-label">คะแนน</div>
+      <div class="hud-value" id="scoreDisplay">0</div>
+    </div>
+    <div class="hud-box">
+      <div class="hud-label">ชีวิต</div>
+      <div class="lives" id="livesDisplay">
+        <span class="heart" id="h1">❤️</span>
+        <span class="heart" id="h2">❤️</span>
+        <span class="heart" id="h3">❤️</span>
+      </div>
+    </div>
+    <div class="hud-box">
+      <div class="hud-label">คอมโบ</div>
+      <div class="hud-value" id="comboDisplay">×1</div>
+    </div>
+    <div class="hud-box">
+      <div class="hud-label">ด่าน</div>
+      <div class="hud-value" id="levelDisplay">1</div>
+    </div>
+  </div>
+
+  <div class="timer-wrap">
+    <div class="timer-bar-bg">
+      <div class="timer-bar" id="timerBar"></div>
+    </div>
+  </div>
+
+  <div class="item-bar" id="activeItems"></div>
+
+  <div class="game-area" id="gameArea">
+    <!-- Start panel -->
+    <div class="panel" id="startPanel">
+      <div class="panel-title">🧬 BIOBLAST</div>
+      <div style="font-size:2.5rem">🦠🌿🧪🔬</div>
+      <div class="panel-info">
+        แตะเซลล์และสิ่งมีชีวิตที่ปรากฏขึ้น<br>
+        ตอบคำถามชีววิทยาเพื่อรับคะแนน<br>
+        <br>
+        🦠 แบคทีเรีย | 🦠 ไวรัส | 🌿 พืช | 🐾 สัตว์ | 🧬 DNA
+        <br><br>
+        ⚗️ ไอเทมพิเศษช่วยเพิ่มคะแนน!
+      </div>
+      <button class="btn btn-primary" onclick="startGame()">▶ เริ่มเกม</button>
+    </div>
+
+    <!-- Game Over panel -->
+    <div class="panel" id="gameOverPanel" style="display:none">
+      <div class="panel-title">🔬 จบเกม!</div>
+      <div class="panel-score" id="finalScore">0</div>
+      <div class="panel-info" id="rankInfo">ระดับ: นักชีววิทยามือใหม่</div>
+      <div class="score-history" id="highScoreDisplay"></div>
+      <button class="btn btn-primary" onclick="startGame()">🔄 เล่นอีกครั้ง</button>
+    </div>
+  </div>
+
+  <div style="margin-top:8px; font-size:0.7rem; color:rgba(255,255,255,0.3); text-align:center;">
+    🎵 เสียงดนตรีและเอฟเฟกต์อัตโนมัติ • ☁️ ไอเทมพิเศษปรากฏแบบสุ่ม
+  </div>
+</div>
+
+<!-- Question Overlay -->
+<div class="question-overlay" id="questionOverlay" style="display:none">
+  <div class="question-box">
+    <div class="q-category" id="qCategory"></div>
+    <span class="q-emoji" id="qEmoji"></span>
+    <span class="diff-badge" id="qDiff"></span>
+    <div class="q-text" id="qText"></div>
+    <div class="q-options" id="qOptions"></div>
+    <div class="q-feedback" id="qFeedback" style="display:none"></div>
+  </div>
+</div>
+
+<!-- Combo display -->
+<div class="combo-display" id="comboDisplay2">
+  <span class="combo-num" id="comboNum">×1</span>
+  COMBO!
+</div>
+
+<script>
+// ── AUDIO ENGINE ──
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let ctx, masterGain;
+let musicNodes = [];
+let musicPlaying = false;
+let musicInterval = null;
+
+function initAudio() {
+  if (ctx) return;
+  ctx = new AudioCtx();
+  masterGain = ctx.createGain();
+  masterGain.gain.value = 0.25;
+  masterGain.connect(ctx.destination);
+}
+
+function playTone(freq, type, dur, vol=0.3, delay=0) {
+  if (!ctx) return;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, ctx.currentTime + delay);
+  gain.gain.linearRampToValueAtTime(vol, ctx.currentTime + delay + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + dur);
+  osc.connect(gain);
+  gain.connect(masterGain);
+  osc.start(ctx.currentTime + delay);
+  osc.stop(ctx.currentTime + delay + dur + 0.05);
+}
+
+function playClickSfx() {
+  playTone(440, 'sine', 0.1, 0.4);
+  playTone(660, 'sine', 0.08, 0.2, 0.05);
+}
+
+function playCorrectSfx() {
+  [523, 659, 784, 1047].forEach((f, i) => playTone(f, 'sine', 0.15, 0.3, i * 0.07));
+}
+
+function playWrongSfx() {
+  playTone(220, 'sawtooth', 0.2, 0.3);
+  playTone(180, 'sawtooth', 0.15, 0.2, 0.1);
+}
+
+function playItemSfx() {
+  [800, 1000, 1200, 1600].forEach((f, i) => playTone(f, 'sine', 0.12, 0.25, i * 0.05));
+  playTone(2000, 'sine', 0.2, 0.2, 0.2);
+}
+
+function playLevelUpSfx() {
+  [262, 330, 392, 523, 659, 784].forEach((f, i) => playTone(f, 'triangle', 0.2, 0.35, i * 0.08));
+}
+
+function playLoseSfx() {
+  playTone(300, 'sawtooth', 0.3, 0.4);
+  playTone(250, 'sawtooth', 0.3, 0.4, 0.15);
+  playTone(200, 'sawtooth', 0.4, 0.4, 0.3);
+}
+
+// Background music - bio ambient theme
+let bgStep = 0;
+const bgMelody = [
+  [261.63, 0.5], [329.63, 0.5], [392, 0.5], [523.25, 0.5],
+  [440, 0.5], [392, 0.5], [329.63, 0.5], [261.63, 0.5],
+  [293.66, 0.5], [369.99, 0.5], [440, 0.5], [587.33, 0.5],
+  [523.25, 0.5], [440, 0.5], [369.99, 0.5], [293.66, 0.5],
+];
+const bassLine = [130.81, 146.83, 164.81, 130.81];
+
+function playBgMusic() {
+  if (!ctx || !musicPlaying) return;
+  const [freq, dur] = bgMelody[bgStep % bgMelody.length];
+  const bassFreq = bassLine[Math.floor(bgStep / 4) % bassLine.length];
+
+  // Melody
+  const osc = ctx.createOscillator();
+  const env = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = freq;
+  env.gain.setValueAtTime(0, ctx.currentTime);
+  env.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 0.02);
+  env.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur * 0.8);
+  osc.connect(env); env.connect(masterGain);
+  osc.start(); osc.stop(ctx.currentTime + dur);
+
+  // Bass
+  if (bgStep % 4 === 0) {
+    const bosc = ctx.createOscillator();
+    const benv = ctx.createGain();
+    bosc.type = 'sine';
+    bosc.frequency.value = bassFreq;
+    benv.gain.setValueAtTime(0, ctx.currentTime);
+    benv.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 0.05);
+    benv.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+    bosc.connect(benv); benv.connect(masterGain);
+    bosc.start(); bosc.stop(ctx.currentTime + 0.45);
+  }
+
+  // Hi-hat
+  if (bgStep % 2 === 0) {
+    const bOsc = ctx.createOscillator();
+    const bGain = ctx.createGain();
+    bOsc.type = 'square';
+    bOsc.frequency.value = 800 + Math.random() * 200;
+    bGain.gain.setValueAtTime(0.04, ctx.currentTime);
+    bGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
+    bOsc.connect(bGain); bGain.connect(masterGain);
+    bOsc.start(); bOsc.stop(ctx.currentTime + 0.06);
+  }
+
+  bgStep++;
+  musicInterval = setTimeout(playBgMusic, dur * 1000);
+}
+
+function startMusic() {
+  if (musicPlaying) return;
+  musicPlaying = true;
+  bgStep = 0;
+  playBgMusic();
+}
+
+function stopMusic() {
+  musicPlaying = false;
+  if (musicInterval) clearTimeout(musicInterval);
+}
+
+// ── QUESTIONS DATABASE ──
+const questions = [
+  // แบคทีเรีย
+  { cat:'🦠 แบคทีเรีย', emoji:'🦠', text:'แบคทีเรียจัดอยู่ในโดเมนใด?', opts:['โพรแคริโอตา','ยูแคริโอตา','อาร์เคีย','ไวรัส'], ans:0, diff:'easy', pts:100 },
+  { cat:'🦠 แบคทีเรีย', emoji:'🦠', text:'แบคทีเรียรูปร่างกลมเรียกว่า?', opts:['บาซิลลัส','ค็อกคัส','สไปโรเคท','วิบริโอ'], ans:1, diff:'easy', pts:100 },
+  { cat:'🦠 แบคทีเรีย', emoji:'🧫', text:'การแบ่งเซลล์แบคทีเรียเรียกว่า?', opts:['ไมโทซิส','ไมโอซิส','ไบนารีฟิชชัน','การแตกหน่อ'], ans:2, diff:'medium', pts:200 },
+  { cat:'🦠 แบคทีเรีย', emoji:'🦠', text:'แบคทีเรียชนิดใดที่ใช้ในการทำโยเกิร์ต?', opts:['E. coli','Lactobacillus','Salmonella','Staphylococcus'], ans:1, diff:'medium', pts:200 },
+  { cat:'🦠 แบคทีเรีย', emoji:'🔬', text:'ผนังเซลล์แบคทีเรียทำจากอะไร?', opts:['เซลลูโลส','เพปทิโดไกลแคน','ไคติน','ลิพิด'], ans:1, diff:'hard', pts:300 },
+  // ไวรัส
+  { cat:'🔴 ไวรัส', emoji:'🔴', text:'ไวรัสจัดว่าเป็นสิ่งมีชีวิตหรือไม่?', opts:['มีชีวิตสมบูรณ์','ไม่มีชีวิต','อยู่กึ่งกลาง','ขึ้นอยู่กับชนิด'], ans:2, diff:'medium', pts:200 },
+  { cat:'🔴 ไวรัส', emoji:'🔴', text:'ไวรัสไข้หวัดใหญ่เป็นประเภทใด?', opts:['DNA ไวรัส','RNA ไวรัส','ไวรัสเปลือย','ไฟจ'], ans:1, diff:'easy', pts:100 },
+  { cat:'🔴 ไวรัส', emoji:'💉', text:'กระบวนการที่ไวรัสเข้าสู่เซลล์และทำลายเซลล์เรียกว่า?', opts:['วัฏจักรไลติก','วัฏจักรไลโซเจนิก','การหมัก','การสังเคราะห์'], ans:0, diff:'hard', pts:300 },
+  { cat:'🔴 ไวรัส', emoji:'🔴', text:'ส่วนห่อหุ้มโปรตีนของไวรัสเรียกว่า?', opts:['เยื่อหุ้ม','แคปซิด','นิวคลีโอแคปซิด','สไปค์'], ans:1, diff:'medium', pts:200 },
+  // พืช
+  { cat:'🌿 พืช', emoji:'🌿', text:'กระบวนการสังเคราะห์แสงเกิดขึ้นที่ไหน?', opts:['ไมโทคอนเดรีย','คลอโรพลาสต์','นิวเคลียส','ไซโทพลาสซึม'], ans:1, diff:'easy', pts:100 },
+  { cat:'🌿 พืช', emoji:'🌱', text:'รากพืชดูดน้ำเข้าสู่ลำต้นโดยวิธีใด?', opts:['ออสโมซิส','แอ็กทีฟทรานสปอร์ต','ดิฟฟิวชัน','เอนโดไซโทซิส'], ans:0, diff:'easy', pts:100 },
+  { cat:'🌿 พืช', emoji:'🍂', text:'คลอโรฟิลล์ดูดซับแสงสีใดมากที่สุด?', opts:['เขียว','เหลือง','แดงและน้ำเงิน','ขาว'], ans:2, diff:'medium', pts:200 },
+  { cat:'🌿 พืช', emoji:'🌺', text:'พืชดอกมีชื่อเรียกทางวิทยาศาสตร์ว่า?', opts:['Gymnosperms','Angiosperms','Pteridophytes','Bryophytes'], ans:1, diff:'medium', pts:200 },
+  { cat:'🌿 พืช', emoji:'🌾', text:'การที่พืชเคลื่อนไหวเข้าหาแสงเรียกว่า?', opts:['โฟโตทรอปิซึม','ไฮโดรทรอปิซึม','จีโอทรอปิซึม','ทิกโมทรอปิซึม'], ans:0, diff:'hard', pts:300 },
+  // สัตว์
+  { cat:'🐾 สัตว์', emoji:'🐾', text:'สัตว์เลี้ยงลูกด้วยนมมีลักษณะพิเศษใด?', opts:['ไข่เป็น','เลือดเย็น','มีขน/ผม','หายใจด้วยเหงือก'], ans:2, diff:'easy', pts:100 },
+  { cat:'🐾 สัตว์', emoji:'🦴', text:'ระบบใดที่ทำหน้าที่ส่งสัญญาณในร่างกายสัตว์?', opts:['ระบบหมุนเวียน','ระบบประสาท','ระบบย่อยอาหาร','ระบบหายใจ'], ans:1, diff:'easy', pts:100 },
+  { cat:'🐾 สัตว์', emoji:'🦋', text:'การที่หนอนกลายเป็นผีเสื้อเรียกว่า?', opts:['การผลัดขน','การลอกคราบ','เมตามอร์โฟซิส','การแบ่งเซลล์'], ans:2, diff:'easy', pts:100 },
+  { cat:'🐾 สัตว์', emoji:'🧠', text:'เซลล์ประสาทในสมองเรียกว่า?', opts:['เซลล์เม็ดเลือด','นิวรอน','ไมโอไซต์','เอพิเทเลียม'], ans:1, diff:'medium', pts:200 },
+  { cat:'🐾 สัตว์', emoji:'🫀', text:'ระบบไหลเวียนเลือดในมนุษย์เป็นแบบใด?', opts:['วงจรเดียว','วงจรคู่','วงจรเปิด','วงจรสาม'], ans:1, diff:'hard', pts:300 },
+  // DNA
+  { cat:'🧬 DNA', emoji:'🧬', text:'DNA ย่อมาจากอะไร?', opts:['Deoxyribonucleic Acid','Diribose Nucleic Acid','Deoxyribose Natural Acid','Double Nucleic Acid'], ans:0, diff:'easy', pts:100 },
+  { cat:'🧬 DNA', emoji:'🧬', text:'เบสคู่สมของ Adenine (A) คือ?', opts:['Cytosine','Guanine','Thymine','Uracil'], ans:2, diff:'easy', pts:100 },
+  { cat:'🧬 DNA', emoji:'🔬', text:'กระบวนการคัดลอก DNA เรียกว่า?', opts:['Transcription','Translation','Replication','Mutation'], ans:2, diff:'medium', pts:200 },
+  { cat:'🧬 DNA', emoji:'🧬', text:'RNA แตกต่างจาก DNA อย่างไร?', opts:['มียูราซิลแทนไทมีน','มี 2 สาย','มีน้ำตาลดีออกซีไรโบส','มีหมู่ฟอสเฟตมากกว่า'], ans:0, diff:'medium', pts:200 },
+  { cat:'🧬 DNA', emoji:'🧬', text:'เอนไซม์ที่ทำหน้าที่คัดลอก DNA เรียกว่า?', opts:['RNA Polymerase','DNA Polymerase','Helicase','Ligase'], ans:1, diff:'hard', pts:300 },
+];
+
+// ── ITEMS ──
+const itemTypes = [
+  { id:'microscope', emoji:'🔬', label:'×2 คะแนน', class:'item-microscope',
+    effect:'double', duration:8000, desc:'🔬 กล้องจุลทรรศน์! คะแนน ×2 เป็นเวลา 8 วินาที' },
+  { id:'potion', emoji:'⚗️', label:'+200 ทันที', class:'item-potion',
+    effect:'instant', pts:200, desc:'⚗️ ยาโบนัส! +200 คะแนนทันที' },
+  { id:'shield', emoji:'🛡️', label:'ชีวิต +1', class:'item-shield',
+    effect:'life', desc:'🛡️ โล่คุ้มกัน! ได้รับชีวิตเพิ่ม 1' },
+  { id:'time', emoji:'⏱️', label:'+5 วิ', class:'item-time',
+    effect:'time', seconds:5, desc:'⏱️ เวลาพิเศษ! +5 วินาที' },
+];
+
+// ── CELL TYPES ──
+const cellTypes = [
+  { type:'bacteria', emoji:'🦠', label:'BACTERIA', class:'cell-bacteria', size:56, pts:50 },
+  { type:'virus', emoji:'🔴', label:'VIRUS', class:'cell-virus', size:52, pts:60 },
+  { type:'plant', emoji:'🌿', label:'PLANT', class:'cell-plant', size:58, pts:55 },
+  { type:'animal', emoji:'🐾', label:'ANIMAL', class:'cell-animal', size:54, pts:55 },
+  { type:'dna', emoji:'🧬', label:'DNA', class:'cell-dna', size:60, pts:80 },
+];
+
+// ── GAME STATE ──
+let state = {
+  score: 0, lives: 3, combo: 1, level: 1,
+  timeLeft: 60, maxTime: 60,
+  running: false, paused: false,
+  cells: [], items: [],
+  activeEffects: { double: false, doubleUntil: 0 },
+  cellId: 0, itemId: 0,
+  highScore: parseInt(localStorage.getItem('bioHigh') || '0'),
+  gameTimer: null, spawnTimer: null, itemTimer: null, effectTimer: null,
+};
+
+let pendingQuestion = null;
+let questionTimeout = null;
+
+// ── BACKGROUND PARTICLES ──
+function createParticles() {
+  const container = document.getElementById('bgParticles');
+  const emojis = ['🧬','🔬','🦠','🌿','🧪','⚗️','💊'];
+  for (let i = 0; i < 15; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = 20 + Math.random() * 30;
+    p.style.cssText = `
+      width:${size}px; height:${size}px;
+      left:${Math.random()*100}%;
+      animation-duration:${8+Math.random()*15}s;
+      animation-delay:${-Math.random()*15}s;
+      font-size:${size}px; line-height:1;
+      background:none; border-radius:0;
+    `;
+    p.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+    container.appendChild(p);
+  }
+}
+
+// ── GAME CONTROL ──
+function startGame() {
+  initAudio();
+  document.getElementById('startPanel').style.display = 'none';
+  const gop = document.getElementById('gameOverPanel');
+  gop.style.display = 'none';
+
+  // Reset state
+  state.score = 0; state.lives = 3; state.combo = 1;
+  state.level = 1; state.timeLeft = 60; state.maxTime = 60;
+  state.running = true; state.cells = []; state.items = [];
+  state.activeEffects = { double: false, doubleUntil: 0 };
+  state.cellId = 0; state.itemId = 0;
+
+  // Clear game area
+  const area = document.getElementById('gameArea');
+  area.querySelectorAll('.cell, .item').forEach(el => el.remove());
+
+  updateHUD();
+  updateLives();
+  startMusic();
+  startTimers();
+}
+
+function endGame() {
+  state.running = false;
+  stopMusic();
+  clearAllTimers();
+  playLoseSfx();
+
+  // Save high score
+  if (state.score > state.highScore) {
+    state.highScore = state.score;
+    localStorage.setItem('bioHigh', state.score);
+  }
+
+  // Rank
+  let rank = 'นักชีววิทยามือใหม่🌱';
+  if (state.score >= 5000) rank = 'นักชีวฟิสิกส์ระดับเทพ🧬🏆';
+  else if (state.score >= 3000) rank = 'ดร. ชีววิทยา 🎓';
+  else if (state.score >= 2000) rank = 'นักชีววิทยาผู้เชี่ยวชาญ 🔬';
+  else if (state.score >= 1000) rank = 'นักวิทยาศาสตร์หน้าใหม่ ⚗️';
+
+  document.getElementById('finalScore').textContent = state.score.toLocaleString();
+  document.getElementById('rankInfo').textContent = '🏆 ระดับ: ' + rank;
+  document.getElementById('highScoreDisplay').textContent =
+    `สถิติสูงสุด: ${state.highScore.toLocaleString()} คะแนน`;
+  document.getElementById('gameOverPanel').style.display = 'flex';
+}
+
+function clearAllTimers() {
+  if (state.gameTimer) clearInterval(state.gameTimer);
+  if (state.spawnTimer) clearTimeout(state.spawnTimer);
+  if (state.itemTimer) clearTimeout(state.itemTimer);
+  if (state.effectTimer) clearTimeout(state.effectTimer);
+}
+
+function startTimers() {
+  // Main countdown
+  state.gameTimer = setInterval(() => {
+    if (!state.running) return;
+    state.timeLeft = Math.max(0, state.timeLeft - 0.5);
+    updateTimerBar();
+    if (state.timeLeft <= 0) endGame();
+    // Level up every 20 seconds
+    const elapsed = state.maxTime - state.timeLeft;
+    const newLevel = Math.floor(elapsed / 20) + 1;
+    if (newLevel > state.level) {
+      state.level = newLevel;
+      playLevelUpSfx();
+      showNotif(`⬆️ ด่าน ${state.level}! ยากขึ้นแล้ว!`, '#00ff88');
+      updateHUD();
+    }
+  }, 500);
+
+  scheduleSpawn();
+  scheduleItem();
+}
+
+function scheduleSpawn() {
+  if (!state.running) return;
+  const minDelay = Math.max(300, 1200 - state.level * 100);
+  const delay = minDelay + Math.random() * 800;
+  state.spawnTimer = setTimeout(() => {
+    if (state.running) { spawnCell(); scheduleSpawn(); }
+  }, delay);
+}
+
+function scheduleItem() {
+  if (!state.running) return;
+  const delay = 6000 + Math.random() * 8000;
+  state.itemTimer = setTimeout(() => {
+    if (state.running) { spawnItem(); scheduleItem(); }
+  }, delay);
+}
+
+// ── SPAWN ──
+function spawnCell() {
+  const area = document.getElementById('gameArea');
+  const w = area.clientWidth, h = area.clientHeight;
+  const type = cellTypes[Math.floor(Math.random() * cellTypes.length)];
+  const size = type.size;
+  const x = 10 + Math.random() * (w - size - 20);
+  const y = 10 + Math.random() * (h - size - 20);
+
+  const el = document.createElement('div');
+  el.className = `cell ${type.class}`;
+  el.id = `cell-${++state.cellId}`;
+  el.style.cssText = `left:${x}px; top:${y}px; width:${size}px; height:${size}px;`;
+  el.innerHTML = `${type.emoji}<div class="cell-label">${type.label}</div>`;
+
+  const life = Math.max(1500, 4000 - state.level * 300);
+  const cellData = { id: state.cellId, type, el, timeout: null };
+  state.cells.push(cellData);
+
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.running) return;
+    playClickSfx();
+    hitCell(cellData, x + size/2, y + size/2);
+  });
+
+  area.appendChild(el);
+
+  // Auto-remove if not clicked
+  cellData.timeout = setTimeout(() => {
+    if (el.parentNode) {
+      el.style.animation = 'none';
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.3s';
+      setTimeout(() => el.remove(), 300);
+      state.cells = state.cells.filter(c => c.id !== cellData.id);
+      // Lose combo on miss
+      if (state.combo > 1) {
+        state.combo = 1;
+        updateCombo();
+      }
+    }
+  }, life);
+}
+
+function spawnItem() {
+  const area = document.getElementById('gameArea');
+  const w = area.clientWidth, h = area.clientHeight;
+  const item = itemTypes[Math.floor(Math.random() * itemTypes.length)];
+  const x = 20 + Math.random() * (w - 68);
+  const y = 20 + Math.random() * (h - 68);
+
+  const el = document.createElement('div');
+  el.className = `item ${item.class}`;
+  el.id = `item-${++state.itemId}`;
+  el.style.cssText = `left:${x}px; top:${y}px;`;
+  el.innerHTML = `${item.emoji}<div class="item-label">${item.label}</div>`;
+
+  const itemData = { id: state.itemId, item, el, timeout: null };
+  state.items.push(itemData);
+
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.running) return;
+    collectItem(itemData, x + 24, y + 24);
+  });
+
+  area.appendChild(el);
+
+  // Items disappear after 6 seconds
+  itemData.timeout = setTimeout(() => {
+    if (el.parentNode) {
+      el.style.opacity = '0'; el.style.transition = 'opacity 0.3s';
+      setTimeout(() => el.remove(), 300);
+      state.items = state.items.filter(i => i.id !== itemData.id);
+    }
+  }, 6000);
+}
+
+// ── INTERACTIONS ──
+function hitCell(cellData, cx, cy) {
+  // Remove cell
+  clearTimeout(cellData.timeout);
+  const el = cellData.el;
+  state.cells = state.cells.filter(c => c.id !== cellData.id);
+
+  // Hit effect
+  showHitRing(cx, cy, cellData.type.size);
+
+  // Remove element
+  el.style.animation = 'none';
+  el.style.transform = 'scale(1.3)';
+  el.style.opacity = '0';
+  el.style.transition = 'all 0.2s';
+  setTimeout(() => el.remove(), 200);
+
+  // Ask question
+  showQuestion(cellData.type);
+}
+
+function collectItem(itemData, cx, cy) {
+  clearTimeout(itemData.timeout);
+  const el = itemData.el;
+  state.items = state.items.filter(i => i.id !== itemData.id);
+  el.style.transition = 'all 0.3s';
+  el.style.transform = 'scale(1.5)';
+  el.style.opacity = '0';
+  setTimeout(() => el.remove(), 300);
+
+  playItemSfx();
+  const item = itemData.item;
+
+  showNotif(item.desc, '#ffdd00');
+
+  if (item.effect === 'instant') {
+    addScore(item.pts, cx, cy);
+  } else if (item.effect === 'double') {
+    state.activeEffects.double = true;
+    state.activeEffects.doubleUntil = Date.now() + item.duration;
+    startEffectTimer(item.duration);
+    updateActiveItems();
+  } else if (item.effect === 'life') {
+    if (state.lives < 5) {
+      state.lives++;
+      updateLives();
+    }
+  } else if (item.effect === 'time') {
+    state.timeLeft = Math.min(state.maxTime, state.timeLeft + item.seconds);
+    updateTimerBar();
+  }
+}
+
+function startEffectTimer(duration) {
+  if (state.effectTimer) clearInterval(state.effectTimer);
+  const endTime = Date.now() + duration;
+  state.effectTimer = setInterval(() => {
+    const remaining = endTime - Date.now();
+    if (remaining <= 0) {
+      state.activeEffects.double = false;
+      clearInterval(state.effectTimer);
+      updateActiveItems();
+    } else {
+      updateActiveItems();
+    }
+  }, 500);
+}
+
+function updateActiveItems() {
+  const bar = document.getElementById('activeItems');
+  bar.innerHTML = '';
+  if (state.activeEffects.double) {
+    const remaining = Math.max(0, Math.ceil((state.activeEffects.doubleUntil - Date.now()) / 1000));
+    const div = document.createElement('div');
+    div.className = 'active-item';
+    div.innerHTML = `🔬 คะแนน ×2 <span class="item-timer">${remaining}s</span>`;
+    bar.appendChild(div);
+  }
+}
+
+// ── QUESTION ──
+function showQuestion(cellType) {
+  if (!state.running) return;
+  state.paused = true;
+
+  // Filter by cell category
+  const catMap = {
+    bacteria: '🦠 แบคทีเรีย', virus: '🔴 ไวรัส',
+    plant: '🌿 พืช', animal: '🐾 สัตว์', dna: '🧬 DNA'
+  };
+  const cat = catMap[cellType.type];
+  const pool = questions.filter(q => q.cat === cat);
+  const q = pool[Math.floor(Math.random() * pool.length)];
+
+  pendingQuestion = q;
+  document.getElementById('qCategory').textContent = q.cat;
+  document.getElementById('qEmoji').textContent = q.emoji;
+  document.getElementById('qText').textContent = q.text;
+
+  const diffEl = document.getElementById('qDiff');
+  diffEl.textContent = q.diff === 'easy' ? 'ง่าย' : q.diff === 'medium' ? 'ปานกลาง' : 'ยาก';
+  diffEl.className = `diff-badge diff-${q.diff}`;
+
+  const opts = document.getElementById('qOptions');
+  opts.innerHTML = '';
+  q.opts.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'q-btn';
+    btn.textContent = opt;
+    btn.onclick = () => answerQuestion(i, btn);
+    opts.appendChild(btn);
+  });
+
+  document.getElementById('qFeedback').style.display = 'none';
+  document.getElementById('questionOverlay').style.display = 'flex';
+
+  // Auto-skip after 12 seconds
+  questionTimeout = setTimeout(() => closeQuestion(false), 12000);
+}
+
+function answerQuestion(idx, btn) {
+  if (!pendingQuestion) return;
+  clearTimeout(questionTimeout);
+
+  const q = pendingQuestion;
+  const correct = idx === q.ans;
+
+  // Disable all buttons
+  document.querySelectorAll('.q-btn').forEach(b => b.onclick = null);
+
+  if (correct) {
+    btn.classList.add('correct');
+    playCorrectSfx();
+
+    // Calculate points
+    state.combo++;
+    let pts = q.pts * state.combo;
+    if (state.activeEffects.double && Date.now() < state.activeEffects.doubleUntil) pts *= 2;
+
+    const fb = document.getElementById('qFeedback');
+    fb.className = 'q-feedback good';
+    fb.textContent = `✅ ถูกต้อง! +${pts} คะแนน${state.combo > 1 ? ` (คอมโบ ×${state.combo})` : ''}`;
+    fb.style.display = 'block';
+
+    // Add score after small delay
+    setTimeout(() => {
+      addScore(pts, 300, 200);
+      updateCombo();
+      closeQuestion(true);
+    }, 800);
+  } else {
+    btn.classList.add('wrong');
+    document.querySelectorAll('.q-btn')[q.ans].classList.add('correct');
+    playWrongSfx();
+    state.combo = 1;
+    updateCombo();
+
+    state.lives--;
+    updateLives();
+
+    const fb = document.getElementById('qFeedback');
+    fb.className = 'q-feedback bad';
+    fb.textContent = `❌ ผิด! คำตอบคือ: ${q.opts[q.ans]}`;
+    fb.style.display = 'block';
+
+    setTimeout(() => {
+      closeQuestion(false);
+      if (state.lives <= 0) endGame();
+    }, 1200);
+  }
+}
+
+function closeQuestion(correct) {
+  clearTimeout(questionTimeout);
+  document.getElementById('questionOverlay').style.display = 'none';
+  pendingQuestion = null;
+  state.paused = false;
+}
+
+// ── SCORE & HUD ──
+function addScore(pts, x, y) {
+  state.score += pts;
+  updateHUD();
+
+  // Pop text
+  const area = document.getElementById('gameArea');
+  const pop = document.createElement('div');
+  pop.className = 'pop-text';
+  pop.textContent = `+${pts}`;
+  pop.style.cssText = `left:${Math.min(x, area.clientWidth-60)}px; top:${Math.min(y, area.clientHeight-30)}px; color:${state.activeEffects.double ? '#ff8800' : '#ffdd00'};`;
+  area.appendChild(pop);
+  setTimeout(() => pop.remove(), 900);
+}
+
+function showHitRing(x, y, size) {
+  const area = document.getElementById('gameArea');
+  const ring = document.createElement('div');
+  ring.className = 'hit-ring';
+  ring.style.cssText = `left:${x-size/2}px; top:${y-size/2}px; width:${size}px; height:${size}px;`;
+  area.appendChild(ring);
+  setTimeout(() => ring.remove(), 600);
+}
+
+function updateHUD() {
+  const sd = document.getElementById('scoreDisplay');
+  sd.textContent = state.score.toLocaleString();
+  sd.classList.remove('bump');
+  void sd.offsetWidth;
+  sd.classList.add('bump');
+  document.getElementById('levelDisplay').textContent = state.level;
+}
+
+function updateCombo() {
+  document.getElementById('comboDisplay').textContent = `×${state.combo}`;
+  const c2 = document.getElementById('comboDisplay2');
+  const cn = document.getElementById('comboNum');
+  if (state.combo > 1) {
+    cn.textContent = `×${state.combo}`;
+    c2.classList.add('active');
+    clearTimeout(c2._timer);
+    c2._timer = setTimeout(() => c2.classList.remove('active'), 2000);
+  } else {
+    c2.classList.remove('active');
+  }
+}
+
+function updateLives() {
+  for (let i = 1; i <= 3; i++) {
+    const h = document.getElementById(`h${i}`);
+    if (h) h.className = `heart${i > state.lives ? ' lost' : ''}`;
+  }
+}
+
+function updateTimerBar() {
+  const bar = document.getElementById('timerBar');
+  const pct = (state.timeLeft / state.maxTime) * 100;
+  bar.style.width = pct + '%';
+  bar.className = `timer-bar${pct < 25 ? ' warn' : ''}`;
+}
+
+function showNotif(msg, color='#ffdd00') {
+  const old = document.querySelector('.item-notif');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.className = 'item-notif';
+  el.style.color = color;
+  el.style.borderColor = color;
+  el.style.background = `${color}15`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1800);
+}
+
+// ── INIT ──
+createParticles();
+updateTimerBar();
+</script>
+</body>
+</html>
